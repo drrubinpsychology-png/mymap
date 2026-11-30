@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My MAP to Recovery</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My MAP">
+<style>
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#faf7f2;color:#2b2b2b}
+  #ld{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px}
+  #ld small{color:#777}
+</style>
+</head>
+<body>
+<div id="ld"><div>Opening My MAP&hellip;</div><small id="ldmsg"></small></div>
+<script>
+/* My MAP front door (CVED Experts). This page holds no client data.
+   It loads the app from CVED's Google Apps Script and talks to it directly,
+   so people stay signed in on their own phone and multiple Google accounts
+   never get in the way. */
+(function () {
+  var EXEC = "https://script.google.com/macros/s/AKfycby19q06GnGhLIm_VIRDUYcpWUbaEArdgsLOQRDAiU7OLMNqvJwuTsjUvMJ49nzD7Su0TA/exec";
+  var q = new URLSearchParams(location.search);
+  var clean = function (v) { return String(v || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 40); };
+
+  function post(body) {
+    return fetch(EXEC, {
+      method: "POST",
+      credentials: "omit",
+      redirect: "follow",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); });
+  }
+
+  /* Stand-in for google.script.run so the app works outside Google's frame. */
+  function runner() {
+    var ok = null, fail = null, o = {
+      withSuccessHandler: function (f) { ok = f; return o; },
+      withFailureHandler: function (f) { fail = f; return o; },
+      api: function (req) {
+        post({ req: req }).then(function (j) {
+          if (j && j.ok) { if (ok) ok(j.r); }
+          else if (fail) fail(new Error((j && j.error) || "Something went wrong"));
+        }).catch(function (e) { if (fail) fail(e); });
+      }
+    };
+    return o;
+  }
+  window.google = { script: {} };
+  Object.defineProperty(window.google.script, "run", { get: runner });
+
+  post({ page: 1, k: clean(q.get("k")), pv: clean(q.get("pv")), team: q.get("team") ? 1 : 0 })
+    .then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.error) || "load failed");
+      /* Keep the private link out of the address bar once it's saved on this phone. */
+      if (q.get("k")) { try { history.replaceState(null, "", location.pathname); } catch (e) {} }
+      document.open(); document.write(j.html); document.close();
+    })
+    .catch(function () {
+      document.getElementById("ldmsg").textContent = "We couldn't open My MAP. Check your internet and try again.";
+    });
+})();
+</script>
+</body>
+</html>
